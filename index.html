@@ -314,7 +314,7 @@ async function ytVideo(){
       if(YT.viewers>YT.peak){YT.peak=YT.viewers;YT.peakAt=new Date()}
     }
     if(!YT.chatId&&d.activeLiveChatId){YT.chatId=d.activeLiveChatId;ytChat()}
-    YT.on=true;YT.err="";
+    YT.on=true;YT.err="";YT.ended=!!d.actualEndTime;
     ytStatus(d.actualEndTime?"live encerrada":YT.viewers!=null?"ao vivo":"conectado (a live ainda não começou)");
     demoTick();drawAud();renderChat();
   }catch(e){YT.err=e.message;ytStatus("erro")}
@@ -355,14 +355,14 @@ $("ytGo").onclick=()=>{try{localStorage.setItem(KKEY,$("ytKey").value.trim())}ca
 function renderChat(){
   if(YT.on){
     const L=YT.msgs.slice(-25).reverse();
-    $("chat").innerHTML=L.length?L.map((m,i)=>{const ini=m.n.replace(/^@/,"").split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase();return `<div class="msg${m.pr?" pray":""}"><div class="av" style="background:${AVC[i%AVC.length]}">${esc(ini)}</div><div><b>${esc(m.n)}</b><small>YouTube · ${hm(m.at)}</small>${m.pr?'<span class="tag">pedido de oração</span>':""}<p>${esc(m.t)}</p></div></div>`}).join(""):'<p class="mute">Conectado ao chat do YouTube. As mensagens aparecem aqui.</p>';
+    $("chat").innerHTML=L.length?L.map((m,i)=>{const ini=m.n.replace(/^@/,"").split(/\s+/).map(w=>w[0]||"").join("").slice(0,2).toUpperCase();return `<div class="msg${m.pr?" pray":""}"><div class="av" style="background:${AVC[i%AVC.length]}">${esc(ini)}</div><div><b>${esc(m.n)}</b><small>YouTube · ${hm(m.at)}</small>${m.pr?'<span class="tag">pedido de oração</span>':""}<p>${esc(m.t)}</p></div></div>`}).join(""):(YT.chatId?'<p class="mute">Conectado ao chat do YouTube. As mensagens aparecem aqui.</p>':'<p class="mute">'+(YT.ended?"Essa live já terminou. O chat aparece aqui quando a live estiver no ar.":"O chat aparece aqui quando a live começar.")+'</p>');
     return;
   }
   const base=new Date(now()-CHAT.length*70000);
   $("chat").innerHTML=CHAT.map(([n,p,t,pr],i)=>{const ini=n.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase();return `<div class="msg${pr?" pray":""}"><div class="av" style="background:${AVC[i%AVC.length]}">${esc(ini)}</div><div><b>${esc(n)}</b><small>${p} · ${hm(new Date(base.getTime()+i*70000))}</small>${pr?'<span class="tag">pedido de oração</span>':""}<p>${esc(t)}</p></div></div>`}).join("");
 }
 function renderPlat(){
-  $("plat").innerHTML=PL.map(([n,c,f])=>`<div><span>${n}</span><i><s style="width:${Math.round(f/PL[0][2]*85)}%;background:${c}"></s></i><b>${n==="YouTube"&&YT.viewers!=null?YT.viewers:Math.round(viewers*f)}</b></div>`).join("");
+  $("plat").innerHTML=PL.map(([n,c,f])=>`<div><span>${n}</span><i><s style="width:${Math.round(f/PL[0][2]*85)}%;background:${c}"></s></i><b>${n==="YouTube"&&YT.on?(YT.viewers!=null?YT.viewers:"—"):Math.round(viewers*f)}</b></div>`).join("");
 }
 const CH=["L","R"];
 $("meters").innerHTML=CH.map((c,i)=>`<div class="meter"><em id="c${i}" title="Clip"></em><i><s id="m${i}"></s></i>${c}</div>`).join("");
@@ -408,6 +408,7 @@ function demoTick(){
   $("sNow").textContent=nf(viewers);$("sPeak").textContent="▲ pico "+Math.max(...AUD0)+" às 19:42";
   $("sTot").textContent=nf(1284+Math.floor((now()/60000)%60));
   if(YT.viewers!=null){$("sNow").textContent=nf(YT.viewers);$("sPeak").textContent="▲ pico "+nf(YT.peak)+" às "+hm(YT.peakAt)}
+  else if(YT.on){$("sNow").textContent="—";$("sPeak").textContent=YT.ended?"live encerrada":"live ainda não começou"}
   if(YT.views!=null)$("sTot").textContent=nf(YT.views);
   $("sBit").textContent=bit.toFixed(1).replace(".",",");
   $("sLufs").textContent=(lufs<0?"−":"")+Math.abs(lufs).toFixed(0);
@@ -419,7 +420,7 @@ function renderAlerts(){
   const A=[];const it=S.items[S.cur];
   if(it){const r=it.m*60-spentOf(S.cur);if(r<0)A.push(["r",it.n+" passou do tempo em "+ms(-r)]);else if(r<120)A.push(["y",it.n+": faltam "+ms(r)])}
   const b=balance();if(S.cur>=0&&b<-180)A.push(["r","Culto atrasado "+ms(b)]);
-  if(now()-clipAt<2500)A.unshift(["r","Áudio da live estourando (acima de −1 dBFS)"]);
+  if(S.live&&now()-clipAt<2500)A.unshift(["r","Áudio da live estourando (acima de −1 dBFS)"]);
   if(S.live){A.push(["g","✓ Upload estável · 0 quedas"]);A.push(["y","● Chat: "+(YT.on?YT.msgs:CHAT.map(c=>({pr:c[3]}))).filter(c=>c.pr).length+" pedidos de oração"]);A.push(["g","✓ Gravação local ativa (vMix)"])}
   else A.push(["n","A live ainda não começou"]);
   $("alerts").innerHTML=A.map(([c,t])=>`<div class="al ${c}">${esc(t)}</div>`).join("");
