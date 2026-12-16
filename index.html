@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel da Live</title>
+<meta name="claude:search" content="Painel de controle da transmissão ao vivo de um culto, em tema escuro com dourado. Mostra o PGM com lower third, espectadores, bitrate e volume da live, o item atual do culto com contagem regressiva, alertas, chat das plataformas, gráfico de audiência, níveis de áudio e um relatório pós-live. Parecido com um painel de produção de broadcast ou um stage timer.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b0a09;--panel:#151411;--panel2:#1c1a16;--line:#2b2822;--ink:#f2eee6;--mute:#9b958a;--gold:#d4a843;--red:#e53935;--ok:#3ddc84;--okbg:#123a24;--warn:#f0b43c;--warnbg:#3a2c10;--late:#ff6b6b}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip;font-variant-numeric:tabular-nums}
+button,input{font:inherit;color:inherit}
+button{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--panel2);padding:0 14px;cursor:pointer;font-weight:600}
+button:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+input{font-size:16px;min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 10px;width:100%}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h2{margin:0 0 12px;font-size:17px;font-weight:700;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.card h2 small{font-weight:400;font-size:14px;color:var(--mute)}
+.ok{color:var(--ok)}.late{color:var(--late)}.mute{color:var(--mute)}
+.demo{font-size:12px;color:var(--mute);font-weight:400}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;padding:12px 24px;border-bottom:1px solid var(--line)}
+.logo{font-weight:800;font-size:28px;color:var(--gold);letter-spacing:.02em;line-height:1}
+.logo small{font-size:15px;font-weight:600;color:var(--gold);opacity:.85;margin-left:6px;letter-spacing:0}
+.pill{display:inline-flex;align-items:center;gap:8px;border-radius:999px;padding:0 14px;min-height:36px;font-weight:700;font-size:14px}
+#liveBtn{background:var(--gold);color:#0b0a09;border:0;border-radius:999px}
+#liveBtn.on{background:var(--red);color:#fff}
+#liveBtn.on::before{content:"";width:9px;height:9px;border-radius:50%;background:#fff;animation:pulse 1.2s infinite}
+#liveBtn.confirm{background:#fff;color:var(--red)}
+@keyframes pulse{50%{opacity:.2}}
+.cult{color:#cfc9bd;font-size:16px;margin-right:auto}
+.hl{color:var(--mute);font-size:15px}
+.chip{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 14px;font-weight:700;font-size:15px;display:inline-flex;align-items:center;gap:8px}
+.chip .dot{width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.chip.ok{color:var(--ok)}
+@media(max-width:700px){header{padding:12px 16px}.hl{display:none}}
+</style>
+<header>
+  <div class="logo">VNTS<small>Painel da Live</small></div>
+  <button id="liveBtn" class="pill">Iniciar live</button>
+  <span class="cult" id="cult">Culto de Domingo · 19:00</span>
+  <span class="hl">Saúde da transmissão</span>
+  <span class="chip ok" id="health"><span class="dot"></span>Excelente</span>
+  <span class="chip">Equipe: STREAM</span>
+</header>
+
+<style>
+main{display:grid;grid-template-columns:minmax(0,2.7fr) minmax(0,1fr);gap:20px;padding:20px 24px;max-width:1800px;margin:0 auto}
+.left,.right{display:grid;gap:20px;align-content:start}
+@media(max-width:1050px){main{grid-template-columns:minmax(0,1fr);padding:16px}}
+.pgm{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:radial-gradient(ellipse 40% 55% at 50% 42%,#4a3a18 0%,#1d170c 55%,#0d0b08 100%)}
+.pgm .floor{position:absolute;left:0;right:0;bottom:0;height:34%;background:linear-gradient(#2a2210,#120f09)}
+.pgm .beam{position:absolute;top:0;width:14%;height:70%;background:linear-gradient(180deg,rgba(255,226,160,.28),transparent);filter:blur(6px)}
+.pgm .b1{left:16%;transform:skewX(32deg)}.pgm .b2{right:16%;transform:skewX(-24deg)}
+.pgm .fig{position:absolute;left:50%;bottom:22%;transform:translateX(-50%);width:7%;aspect-ratio:1/3.2}
+.pgm .fig::before{content:"";position:absolute;top:0;left:20%;width:60%;aspect-ratio:1;border-radius:50%;background:#0b0a08}
+.pgm .fig::after{content:"";position:absolute;top:22%;left:0;width:100%;bottom:0;border-radius:40% 40% 8px 8px;background:#0b0a08}
+.pgm iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ov{position:absolute;top:14px;right:14px;display:flex;gap:8px;z-index:2}
+.ov span{background:#000c;border-radius:8px;padding:5px 10px;font-weight:700;font-size:14px}
+.rec::before{content:"● ";color:#fff}
+.rec.on::before{color:var(--red)}
+.lt{position:absolute;left:5%;bottom:9%;background:#000d;border-left:4px solid var(--gold);padding:10px 20px;z-index:2;max-width:70%}
+.lt b{display:block;font-size:clamp(15px,2vw,24px)}
+.lt span{color:var(--gold);font-size:clamp(12px,1.5vw,17px)}
+.pgmMsg{position:absolute;left:0;right:0;top:12px;text-align:center;font-size:13px;color:#cfc9bd;z-index:2}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin-top:18px}
+@media(max-width:700px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat b{display:block;font-size:clamp(30px,3.4vw,46px);font-weight:800;line-height:1.05}
+.stat b small{font-size:.5em;font-weight:700;margin-left:4px}
+.stat div{color:var(--mute);font-size:15px}
+.stat p{margin:6px 0 0;font-size:14px;font-weight:600}
+.pgmrow{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
+.pgmrow input{flex:1 1 240px}
+</style>
+<main>
+<div class="left">
+<section class="card">
+  <h2>PGM <small>saída do vMix · YouTube</small></h2>
+  <div class="pgm" id="pgm">
+    <div class="floor"></div><div class="beam b1"></div><div class="beam b2"></div><div class="fig"></div>
+    <div class="pgmMsg" id="pgmMsg"></div>
+    <iframe id="pgmFrame" title="PGM da live" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen hidden></iframe>
+    <div class="ov"><span class="rec" id="rec">REC</span><span id="liveTime">00:00:00</span></div>
+    <div class="lt" id="lt"><b id="ltName">Aguardando início</b><span id="ltSub">Culto de Domingo</span></div>
+  </div>
+  <div class="stats">
+    <div class="stat"><b id="sNow">0</b><div>Assistindo agora</div><p class="ok" id="sPeak">—</p></div>
+    <div class="stat"><b id="sTot">0</b><div>Visualizações totais</div><p class="ok">▲ 18% vs. domingo passado</p></div>
+    <div class="stat"><b><span id="sBit">6,0</span><small>Mbps</small></b><div>Bitrate de envio</div><p class="ok">estável · 0 quedas</p></div>
+    <div class="stat"><b><span id="sLufs">−14</span><small>LUFS</small></b><div>Volume da live</div><p class="ok" id="sLufsTxt">dentro do ideal (−16 a −13)</p></div>
+  </div>
+  <div class="pgmrow"><input id="pgmUrl" placeholder="Link da live no YouTube" inputmode="url"><button id="pgmOpen">Abrir no YouTube</button></div>
+  <p class="demo">Espectadores, bitrate, volume, audiência, plataformas, áudio e chat: dados de exemplo até ligar a Runtime Ponte e as APIs.</p>
+</section>
+
+<style>
+.bottom{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.9fr) minmax(0,.9fr);gap:20px}
+@media(max-width:900px){.bottom{grid-template-columns:minmax(0,1fr)}}
+#aud{width:100%;height:190px;display:block}
+.plat{display:grid;gap:14px;margin-top:6px}
+.plat div{display:grid;grid-template-columns:minmax(0,7.5em) minmax(0,1fr) 3em;gap:12px;align-items:center;font-size:15px}
+.plat i{display:block;height:9px;border-radius:5px;background:var(--line);overflow:hidden}
+.plat i s{display:block;height:100%;border-radius:5px;transition:width .6s}
+.plat b{text-align:right}
+.aud2{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:stretch}
+.meters{display:flex;gap:12px;height:160px;align-items:flex-end;margin-top:6px}
+.meter{width:38px;position:relative;}
+.meter em{position:absolute;top:-2px;left:0;right:0;height:8px;border-radius:4px;background:#3a1a1a;z-index:1}
+.meter em.hot{background:var(--red)}
+.clip{display:grid;align-content:center;gap:4px;border-radius:12px;padding:14px;background:var(--okbg);color:var(--ok);text-align:center}
+.clip b{font-size:22px;line-height:1.1}
+.clip span{font-size:14px;opacity:.85}
+.clip.warn{background:var(--warnbg);color:var(--warn)}
+.clip.hot{background:var(--red);color:#fff;animation:pulse .6s 3}
+.meter{display:grid;grid-template-rows:1fr auto;gap:6px;height:100%;text-align:center;font-size:13px;color:var(--mute)}
+.meter i{display:block;border-radius:5px;background:#221f19;position:relative;overflow:hidden}
+.meter s{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(to top,var(--ok) 0 62%,#f5d36b 62% 80%,var(--red) 80%);background-size:100% var(--h,150px);background-position:bottom;transition:height .12s}
+</style>
+<div class="bottom">
+  <section class="card"><h2>Audiência <small>últimos 75 min</small></h2><svg id="aud" role="img" aria-label="Gráfico de espectadores ao longo da live"></svg></section>
+  <section class="card"><h2>Plataformas</h2><div class="plat" id="plat"></div></section>
+  <section class="card"><h2>Áudio da live <small>L / R</small></h2><div class="aud2"><div class="meters" id="meters"></div><div class="clip" id="clip"><b id="clipT">Áudio ok</b><span id="clipS">pico −8 dBFS</span></div></div></section>
+</div>
+</div>
+
+<style>
+.rt .top{display:flex;justify-content:space-between;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.rt .it b{display:block;font-size:20px}
+.rt .it span{color:var(--mute);font-size:15px}
+.rt .cd{font-size:clamp(46px,5.2vw,74px);font-weight:800;line-height:1;color:var(--gold)}
+.rt .cd.over{color:var(--late)}
+.bar{height:7px;border-radius:4px;background:var(--line);overflow:hidden;margin:14px 0 10px}
+.bar s{display:block;height:100%;background:var(--gold);width:0}
+.bar.over s{background:var(--late)}
+.rt .nx{color:var(--mute);font-size:14px}
+.ctl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:14px}
+.ctl .main{background:var(--gold);color:#0b0a09;border:0}
+details{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+.ord{list-style:none;margin:8px 0 0;padding:0;display:grid;gap:5px}
+.ord li{display:grid;grid-template-columns:46px minmax(0,1fr) auto;gap:8px;align-items:center;padding:8px 10px;border-radius:8px;border:1px solid var(--line);cursor:pointer;font-size:14px}
+.ord li.done{opacity:.45}.ord li.cur{border-color:var(--gold);background:#2a2312}
+.ord .h,.ord .r{color:var(--mute);font-size:13px}
+.ord.edit li{grid-template-columns:minmax(0,1fr);cursor:default}
+.ed{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) 64px;gap:6px}
+.ed .acts{grid-column:1/-1;display:flex;gap:6px;flex-wrap:wrap}
+.ed .acts button{min-height:34px;font-size:13px;padding:0 10px}
+.cfg{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;margin-top:10px}
+.cfg label{font-size:13px;color:var(--mute);display:grid;gap:4px}
+.erow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.marks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
+.marks li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}
+.marks .tc{color:var(--gold);font-weight:700}
+.marks button{min-height:34px;font-size:13px;padding:0 10px}
+</style>
+<div class="right">
+<section class="card rt">
+  <h2>Runtime <small id="rtSync">ordem do culto</small></h2>
+  <div class="top"><div class="it"><b id="rtName">Aguardando início</b><span id="rtSub">—</span></div><div class="cd" id="rtCd">00:00</div></div>
+  <div class="bar" id="rtBar"><s></s></div>
+  <div class="nx" id="rtNext">—</div>
+  <div class="ctl"><button id="prev">Anterior</button><button id="next" class="main">Próximo</button><button id="markBtn">Marcar</button></div>
+  <ul class="marks" id="marks"></ul>
+  <details id="ordBox">
+    <summary>Ordem do culto · <span id="endAt" class="mute" style="margin-left:6px;font-weight:400"></span></summary>
+    <div class="cfg"><label>Nome do culto<input id="title"></label><label>Início<input type="time" id="startAt"></label></div>
+    <ol class="ord" id="ord"></ol>
+    <div class="erow"><button id="editBtn">Editar</button><button id="add" hidden>Adicionar item</button><button id="reset" hidden>Modelo padrão</button></div>
+    <p class="demo">Ordem de exemplo: edite para o culto de hoje.</p>
+  </details>
+</section>
+
+<style>
+.alerts{display:grid;gap:10px}
+.al{border-radius:10px;padding:12px 14px;font-weight:600;font-size:15px}
+.al.g{background:var(--okbg);color:var(--ok)}
+.al.y{background:var(--warnbg);color:var(--warn)}
+.al.r{background:#3d1414;color:var(--late)}
+.al.n{background:var(--panel2);color:var(--mute)}
+</style>
+<section class="card"><h2>Alertas</h2><div class="alerts" id="alerts"></div></section>
+
+<style>
+.chat{display:grid;gap:14px;max-height:430px;overflow:auto}
+.msg{display:grid;grid-template-columns:40px minmax(0,1fr);gap:10px}
+.av{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;font-weight:800;font-size:14px;color:#1a1408}
+.msg b{font-size:15px}
+.msg small{color:var(--mute);font-size:13px;margin-left:6px}
+.msg p{margin:2px 0 0}
+.msg.pray p{color:#ff8a80}
+.msg .tag{color:var(--warn);font-size:12px;font-weight:700;margin-left:6px}
+</style>
+<section class="card"><h2>Chat ao vivo <small>YouTube + Instagram + Facebook</small></h2><div class="chat" id="chat"></div></section>
+</div>
+</main>
+
+<style>
+.below{max-width:1800px;margin:0 auto;padding:0 24px 24px;display:grid;gap:20px}
+@media(max-width:1050px){.below{padding:0 16px 16px}}
+.rep{border-color:var(--gold)}
+.rep h3{font-size:clamp(22px,3vw,32px);line-height:1.1;margin:0}
+.rep .when{color:var(--mute);margin:4px 0 16px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px}
+.kpi{background:var(--panel2);border-radius:12px;padding:12px}
+.kpi small{color:var(--mute);font-size:13px}
+.kpi b{display:block;font-size:26px;font-weight:800}
+.rep h4{margin:18px 0 8px;font-size:16px}
+.its{display:grid;gap:10px}
+.its .tp{display:flex;justify-content:space-between;gap:8px;font-size:14px}
+.its .bar{margin:4px 0 0}
+.soon{font-size:14px;color:var(--mute);background:var(--panel2);border-radius:12px;padding:12px;margin-top:16px}
+.rrow{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+.rrow .main{background:var(--gold);color:#0b0a09;border:0}
+.hist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.hist li{display:flex;justify-content:space-between;gap:8px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;cursor:pointer;font-size:14px;flex-wrap:wrap}
+footer{text-align:right;color:var(--mute);font-size:13px;padding:0 24px 20px}
+</style>
+<div class="below">
+  <section class="card rep" id="rep" hidden aria-live="polite"></section>
+  <section class="card" id="histCard" hidden><h2>Lives anteriores <small>guardadas neste aparelho</small></h2><ul class="hist" id="hist"></ul></section>
+</div>
+<footer>Painel da Live · VNTS Mídia</footer>
+
+<script>
+{
+const $=i=>document.getElementById(i);
+const MODEL=[["Abertura e oração","Pastor",3],["Louvor","Ministério de louvor",25],["Avisos","Apresentação",5],["Ofertas","Pastor",5],["Pregação","Pr. André",40],["Ministração","Pastor",7],["Encerramento","Mídia",3]].map(([n,r,m])=>({n,r,m}));
+const KEY="vnts-painel-live-v1";
+let S={live:false,liveAt:0,startAt:"19:00",title:"Culto de Domingo",url:"",items:MODEL.map(x=>({...x})),cur:-1,curAt:0,spent:[],marks:[],history:[],rep:-1};
+let editing=false,confirmEnd=0;
+const load=d=>{if(d&&d.items)S={...S,...d};S.marks=S.marks||[];S.history=S.history||[];if(S.rep==null)S.rep=-1;S.title=S.title||"Culto de Domingo"};
+try{load(JSON.parse(localStorage.getItem(KEY)))}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const p2=n=>String(n).padStart(2,"0");
+const hms=s=>{s=Math.max(0,Math.floor(s));return p2(Math.floor(s/3600))+":"+p2(Math.floor(s/60)%60)+":"+p2(s%60)};
+const ms=s=>{const a=Math.abs(Math.round(s));return (a>=3600?Math.floor(a/3600)+":"+p2(Math.floor(a/60)%60):Math.floor(a/60))+":"+p2(a%60)};
+const hm=d=>p2(d.getHours())+":"+p2(d.getMinutes());
+const dmy=d=>p2(d.getDate())+"/"+p2(d.getMonth()+1)+"/"+d.getFullYear();
+const sgn=s=>(s>0?"+":s<0?"−":"")+ms(s);
+const nf=n=>Math.round(n).toLocaleString("pt-BR");
+const now=()=>Date.now();
+const startDate=()=>{const [h,m]=S.startAt.split(":").map(Number),d=new Date();d.setHours(h||0,m||0,0,0);return d};
+const spentOf=i=>i===S.cur?(now()-S.curAt)/1000:(S.spent[i]||0);
+const t0=()=>S.live&&S.liveAt?new Date(S.liveAt):startDate();
+
+/* ordem do culto */
+function renderOrd(){
+  let acc=0;const base=t0();
+  const o=$("ord");
+  if(editing){
+    o.className="ord edit";
+    o.innerHTML=S.items.map((x,i)=>`<li><div class="ed"><input data-i="${i}" data-k="n" value="${esc(x.n)}" aria-label="Item"><input data-i="${i}" data-k="r" value="${esc(x.r)}" aria-label="Responsável"><input data-i="${i}" data-k="m" type="number" min="0" value="${x.m}" aria-label="Minutos"><div class="acts"><button data-a="up" data-i="${i}">Subir</button><button data-a="down" data-i="${i}">Descer</button><button data-a="del" data-i="${i}">Remover</button></div></div></li>`).join("");
+  }else{
+    o.className="ord";
+    o.innerHTML=S.items.map((x,i)=>{const at=new Date(base.getTime()+acc*1000);acc+=x.m*60;return `<li class="${i<S.cur?"done":i===S.cur?"cur":""}" data-go="${i}"><span class="h">${hm(at)}</span><span>${esc(x.n)}<div class="r">${esc(x.r)}</div></span><span>${x.m} min</span></li>`}).join("");
+  }
+  $("editBtn").textContent=editing?"Pronto":"Editar";
+  $("add").hidden=$("reset").hidden=!editing;
+  const tot=S.items.reduce((a,x)=>a+x.m*60,0);
+  $("endAt").textContent="término "+hm(new Date(base.getTime()+tot*1000));
+  $("cult").textContent=S.title+" · "+S.startAt;
+}
+function go(i){
+  if(S.cur>=0&&S.cur<S.items.length)S.spent[S.cur]=spentOf(S.cur);
+  S.cur=Math.max(-1,Math.min(S.items.length,i));
+  if(S.cur>=0&&S.cur<S.items.length)S.curAt=now()-(S.spent[S.cur]||0)*1000;
+  save();renderOrd();tick();
+}
+function balance(){let b=0;for(let i=0;i<S.items.length;i++){if(i<S.cur){if(S.spent[i])b+=S.items[i].m*60-S.spent[i]}else if(i===S.cur)b+=Math.min(0,S.items[i].m*60-spentOf(i))}return b}
+
+/* dados de exemplo (até ligar Ponte e APIs) */
+const PL=[["YouTube","#e53935",.79],["Instagram","#c2378f",.11],["Facebook","#4267d6",.06],["Site da igreja","#d4a843",.04]];
+const AUD=Array.from({length:76},(_,i)=>{const x=i/75;return Math.round(40+380*Math.min(1,x*1.9)**1.3*(x<.56?1:1-(x-.56)*.55)+Math.sin(i*.45)*4)});
+let viewers=312,lufs=-14,bit=6.0;
+const CHAT=[["Mariana A.","YouTube","Glória a Deus! Assistindo de Bauru",0],["João P.","Instagram","Palavra forte demais hoje",0],["Lúcia C.","YouTube","Orem pela saúde da minha mãe, por favor",1],["Rafael S.","YouTube","Áudio perfeito hoje, parabéns equipe!",0],["Ana F.","Facebook","Família toda reunida aqui em casa",0],["Carlos M.","Facebook","Orem pelo meu emprego",1],["Bruna T.","Instagram","Que louvor lindo",0]];
+const AVC=["#e9c46a","#7ee2a8","#f7a8a3","#f6d58a","#e8b86a","#9cc7f2","#d9a6e8"];
+function renderChat(){
+  const base=new Date(now()-CHAT.length*70000);
+  $("chat").innerHTML=CHAT.map(([n,p,t,pr],i)=>{const ini=n.split(" ").map(w=>w[0]).join("").slice(0,2).toUpperCase();return `<div class="msg${pr?" pray":""}"><div class="av" style="background:${AVC[i%AVC.length]}">${esc(ini)}</div><div><b>${esc(n)}</b><small>${p} · ${hm(new Date(base.getTime()+i*70000))}</small>${pr?'<span class="tag">pedido de oração</span>':""}<p>${esc(t)}</p></div></div>`}).join("");
+}
+function renderPlat(){
+  $("plat").innerHTML=PL.map(([n,c,f])=>`<div><span>${n}</span><i><s style="width:${Math.round(f/PL[0][2]*85)}%;background:${c}"></s></i><b>${Math.round(viewers*f)}</b></div>`).join("");
+}
+const CH=["L","R"];
+$("meters").innerHTML=CH.map((c,i)=>`<div class="meter"><em id="c${i}" title="Clip"></em><i><s id="m${i}"></s></i>${c}</div>`).join("");
+/* nível em dBFS (exemplo): −60 a 0; acima de −1 = estourando */
+let clipAt=0,clipCount=0,peakHold=-60,peakAt=0,lastHot=false;
+const dbPct=db=>Math.max(2,Math.min(100,(db+60)/60*100));
+function meters(){
+  const h=$("meters").clientHeight-22,t=now();
+  const spike=Math.random()<.012;
+  CH.forEach((c,i)=>{
+    const db=spike?-0.3+Math.random()*.3:-14+(Math.random()-.5)*9+(i?-.6:0);
+    const s=$("m"+i);s.style.setProperty("--h",h+"px");s.style.height=dbPct(db)+"%";
+    if(db>-1){clipAt=t;$("c"+i).classList.add("hot")}
+    if(db>peakHold||t-peakAt>3000){peakHold=db;peakAt=t}
+  });
+  if(spike&&!lastHot)clipCount++;
+  lastHot=spike;
+  const hot=t-clipAt<2500,warn=peakHold>-6&&!hot,box=$("clip");
+  if(!hot)CH.forEach((c,i)=>$("c"+i).classList.remove("hot"));
+  box.className="clip"+(hot?" hot":warn?" warn":"");
+  $("clipT").textContent=hot?"Estourando o áudio!":warn?"Áudio no limite":"Áudio ok";
+  $("clipS").textContent="pico "+(peakHold<0?"−":"")+Math.abs(peakHold).toFixed(1).replace(".",",")+" dBFS"+(clipCount?" · "+clipCount+(clipCount>1?" estouros":" estouro")+" na live":"");
+}
+
+const audSvg=$("aud");
+function drawAud(){
+  const w=audSvg.clientWidth,h=audSvg.clientHeight,pad=22;if(!w)return;
+  const mx=Math.max(...AUD)*1.08,X=i=>i/(AUD.length-1)*w,Y=v=>h-pad-(v/mx)*(h-pad-6);
+  const pk=AUD.indexOf(Math.max(...AUD));
+  const line=AUD.map((v,i)=>(i?"L":"M")+X(i).toFixed(1)+" "+Y(v).toFixed(1)).join("");
+  audSvg.setAttribute("viewBox","0 0 "+w+" "+h);
+  audSvg.innerHTML=`<defs><linearGradient id="ga" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#d4a843" stop-opacity=".45"/><stop offset="1" stop-color="#d4a843" stop-opacity="0"/></linearGradient></defs>
+  <path d="${line}L${w} ${h-pad}L0 ${h-pad}Z" fill="url(#ga)"/><path d="${line}" fill="none" stroke="#e8c26a" stroke-width="2.5"/>
+  <line x1="${X(pk)}" x2="${X(pk)}" y1="4" y2="${h-pad}" stroke="#9b958a" stroke-dasharray="3 4"/>
+  <g fill="#9b958a" font-size="12"><text x="0" y="${h-4}">18:55</text><text x="${X(pk)}" y="${h-4}" text-anchor="middle">pico ${Math.max(...AUD)}</text><text x="${w}" y="${h-4}" text-anchor="end">agora</text></g>`;
+}
+const audRO=new ResizeObserver(drawAud);audRO.observe(audSvg);
+
+function demoTick(){
+  viewers=Math.max(200,Math.min(418,viewers+Math.round((Math.random()-.48)*6)));
+  bit=5.85+Math.random()*.25;lufs=-14+(Math.random()-.5)*1.2;
+  $("sNow").textContent=nf(viewers);$("sPeak").textContent="▲ pico "+Math.max(...AUD)+" às 19:42";
+  $("sTot").textContent=nf(1284+Math.floor((now()/60000)%60));
+  $("sBit").textContent=bit.toFixed(1).replace(".",",");
+  $("sLufs").textContent=(lufs<0?"−":"")+Math.abs(lufs).toFixed(0);
+  renderPlat();
+}
+
+/* alertas */
+function renderAlerts(){
+  const A=[];const it=S.items[S.cur];
+  if(it){const r=it.m*60-spentOf(S.cur);if(r<0)A.push(["r",it.n+" passou do tempo em "+ms(-r)]);else if(r<120)A.push(["y",it.n+": faltam "+ms(r)])}
+  const b=balance();if(S.cur>=0&&b<-180)A.push(["r","Culto atrasado "+ms(b)]);
+  if(now()-clipAt<2500)A.unshift(["r","Áudio da live estourando (acima de −1 dBFS)"]);
+  if(S.live){A.push(["g","✓ Upload estável · 0 quedas"]);A.push(["y","● Chat: "+CHAT.filter(c=>c[3]).length+" pedidos de oração novos"]);A.push(["g","✓ Gravação local ativa (vMix)"])}
+  else A.push(["n","A live ainda não começou"]);
+  $("alerts").innerHTML=A.map(([c,t])=>`<div class="al ${c}">${esc(t)}</div>`).join("");
+}
+
+/* runtime + status */
+function tick(){
+  const d=new Date(),btn=$("liveBtn");
+  btn.classList.toggle("on",S.live&&!confirmEnd);btn.classList.toggle("confirm",!!confirmEnd);
+  btn.textContent=confirmEnd?"Confirmar: encerrar live":S.live?"AO VIVO":"Iniciar live";
+  $("rec").classList.toggle("on",S.live);
+  if(S.live)$("liveTime").textContent=hms((now()-S.liveAt)/1000);
+  else{const df=(startDate()-d)/1000;$("liveTime").textContent=(df>0?"Início em ":"Atrasado ")+hms(Math.abs(df))}
+  const it=S.items[S.cur],nx=S.items[S.cur+1],bar=$("rtBar");
+  if(it){
+    const sp=spentOf(S.cur),pl=it.m*60,r=pl-sp;
+    $("rtName").textContent=it.n;$("ltName").textContent=it.r||it.n;$("ltSub").textContent=it.n+" · "+S.title;
+    $("rtSub").textContent=(it.r?it.r+" · ":"")+"termina "+hm(new Date(now()+Math.max(0,r)*1000));
+    $("rtCd").textContent=(r<0?"+":"")+ms(r);$("rtCd").classList.toggle("over",r<0);
+    bar.firstElementChild.style.width=Math.min(100,pl?sp/pl*100:100)+"%";bar.classList.toggle("over",r<0);
+  }else{
+    const end=S.cur>=S.items.length;
+    $("rtName").textContent=$("ltName").textContent=end?"Culto encerrado":"Aguardando início";
+    $("ltSub").textContent=S.title;$("rtSub").textContent=end?"Veja o relatório abaixo":"Comece pela ordem do culto";
+    $("rtCd").textContent=it===undefined&&!end?ms(S.items[0]?S.items[0].m*60:0):"00:00";$("rtCd").classList.remove("over");
+    bar.firstElementChild.style.width=end?"100%":"0";bar.classList.remove("over");
+  }
+  const b=balance();
+  $("rtNext").innerHTML=(nx?"A seguir: "+esc(nx.n):"Último item")+" · "+(S.cur<0?"—":b===0?"✓ No horário":b<0?'<span class="late">atrasado '+ms(b)+"</span>":'<span class="ok">adiantado '+ms(b)+"</span>");
+  $("rtSync").textContent=S.live?"sincronizado":"ordem do culto";
+  renderAlerts();
+}
+
+/* marcar momento */
+function renderMarks(){
+  $("marks").innerHTML=S.marks.map((m,i)=>`<li><span class="tc">${ms(m.t)}</span><input data-mk="${i}" value="${esc(m.note)}" placeholder="${esc(m.item)}" aria-label="Anotação do momento"><button data-rm="${i}">Remover</button></li>`).join("");
+}
+$("markBtn").onclick=()=>{const it=S.items[S.cur];S.marks.push({t:S.live?Math.round((now()-S.liveAt)/1000):0,item:it?it.n:"Antes do culto",note:""});save();renderMarks()};
+$("marks").addEventListener("input",e=>{const i=e.target.dataset.mk;if(i!=null){S.marks[+i].note=e.target.value;save()}});
+$("marks").addEventListener("click",e=>{const i=e.target.dataset.rm;if(i!=null){S.marks.splice(+i,1);save();renderMarks()}});
+
+/* relatório */
+function finish(){
+  if(S.cur>=0&&S.cur<S.items.length)S.spent[S.cur]=spentOf(S.cur);
+  const end=now(),items=S.items.map((x,i)=>({n:x.n,r:x.r,m:x.m,s:Math.round(S.spent[i]||0)}));
+  const bal=items.filter(x=>x.s).reduce((a,x)=>a+x.m*60-x.s,0);
+  S.history.unshift({at:S.liveAt,end,dur:Math.round((end-S.liveAt)/1000),title:S.title,startAt:S.startAt,items,marks:S.marks.map(x=>({...x})),bal});
+  S.history=S.history.slice(0,30);S.live=false;S.cur=S.items.length;S.rep=0;
+}
+function summary(r){
+  const d=new Date(r.at);
+  const L=["Relatório da live · "+(r.title||"Culto")+" · "+dmy(d),"Início "+hm(d)+" · fim "+hm(new Date(r.end))+" · duração "+ms(r.dur),
+    "Culto "+(r.bal===0?"no horário":(r.bal<0?"atrasou ":"adiantou ")+ms(r.bal)),"",
+    ...r.items.map(x=>"• "+x.n+": "+(x.s?ms(x.s)+" de "+x.m+" min ("+sgn(x.s-x.m*60)+")":"não realizado"))];
+  if(r.marks.length)L.push("","Momentos marcados:",...r.marks.map(m=>"• "+ms(m.t)+" "+m.item+(m.note?" · "+m.note:"")));
+  return L.join("\n");
+}
+function renderRep(){
+  const r=S.history[S.rep],box=$("rep");box.hidden=!r;
+  if(r){
+    const d=new Date(r.at),late=r.bal<0;
+    const worst=r.items.filter(x=>x.s).sort((a,b)=>(b.s-b.m*60)-(a.s-a.m*60))[0];
+    const head=(r.bal===0?"O culto terminou no horário":"O culto terminou "+ms(r.bal)+(late?" atrasado":" adiantado"))+(late&&worst&&worst.s>worst.m*60?", principalmente na parte "+worst.n:"");
+    box.innerHTML=`<h3>${esc(head)}</h3><div class="when">Relatório da live · ${esc(r.title||"Culto")} · ${dmy(d)} · ${hm(d)} às ${hm(new Date(r.end))}</div>
+    <div class="kpis"><div class="kpi"><small>Duração da live</small><b>${ms(r.dur)}</b></div><div class="kpi"><small>Saldo do culto</small><b class="${late?"late":"ok"}">${r.bal?(late?"−":"+")+ms(r.bal):"0:00"}</b></div><div class="kpi"><small>Partes realizadas</small><b>${r.items.filter(x=>x.s).length} de ${r.items.length}</b></div><div class="kpi"><small>Momentos marcados</small><b>${r.marks.length}</b></div></div>
+    <h4>Tempo de cada parte</h4><div class="its">${r.items.map(x=>{const pl=x.m*60,df=x.s-pl;return `<div><div class="tp"><span>${esc(x.n)}</span><span>${x.s?ms(x.s)+" de "+x.m+' min <b class="'+(df>0?"late":"ok")+'">'+sgn(df)+"</b>":"não realizado"}</span></div><div class="bar${df>0&&x.s?" over":""}"><s style="width:${pl?Math.min(100,x.s/pl*100):0}%"></s></div></div>`}).join("")}</div>
+    ${r.marks.length?`<h4>Momentos marcados</h4><ul class="marks">${r.marks.map(m=>`<li><span class="tc">${ms(m.t)}</span><span>${esc(m.item)}${m.note?" · "+esc(m.note):""}</span><span></span></li>`).join("")}</ul>`:""}
+    <div class="soon">Espectadores, comentários, quedas de rede e saúde do sinal entram no relatório quando a Runtime Ponte e as APIs das plataformas estiverem ligadas.</div>
+    <div class="rrow"><button class="main" id="copyRep">Copiar resumo</button><button id="newCult">Novo culto</button><button id="closeRep">Fechar</button><span id="copyMsg" class="ok"></span></div>`;
+  }
+  $("histCard").hidden=!S.history.length;
+  $("hist").innerHTML=S.history.map((x,i)=>{const d=new Date(x.at);return `<li data-rep="${i}"><span>${esc(x.title||"Culto")} · ${dmy(d)} · ${hm(d)}</span><span>${ms(x.dur)} · <b class="${x.bal<0?"late":"ok"}">${x.bal?(x.bal<0?"atrasou ":"adiantou ")+ms(x.bal):"no horário"}</b></span></li>`}).join("");
+}
+$("rep").addEventListener("click",e=>{
+  const id=e.target.id,r=S.history[S.rep];
+  if(id==="copyRep"&&r)navigator.clipboard.writeText(summary(r)).then(()=>{$("copyMsg").textContent="Resumo copiado"},()=>{$("copyMsg").textContent="Não deu para copiar neste navegador"});
+  if(id==="newCult"){S.cur=-1;S.spent=[];S.marks=[];S.liveAt=0;S.rep=-1;save();renderOrd();renderMarks();renderRep();tick();scrollTo({top:0,behavior:"smooth"})}
+  if(id==="closeRep"){S.rep=-1;save();renderRep()}
+});
+$("hist").addEventListener("click",e=>{const li=e.target.closest("[data-rep]");if(li){S.rep=+li.dataset.rep;save();renderRep();$("rep").scrollIntoView({behavior:"smooth"})}});
+
+/* live */
+$("liveBtn").onclick=()=>{
+  if(S.live){
+    if(!confirmEnd){confirmEnd=setTimeout(()=>{confirmEnd=0;tick()},4000);tick();return}
+    clearTimeout(confirmEnd);confirmEnd=0;finish();save();renderOrd();renderRep();tick();$("rep").scrollIntoView({behavior:"smooth"});return;
+  }
+  S.live=true;S.liveAt=now();S.marks=[];S.rep=-1;renderMarks();renderRep();
+  if(S.cur<0||S.cur>=S.items.length){S.spent=[];S.cur=-1;go(0);return}
+  save();renderOrd();tick();
+};
+$("next").onclick=()=>go(S.cur+1);
+$("prev").onclick=()=>go(S.cur-1);
+$("editBtn").onclick=()=>{editing=!editing;renderOrd()};
+$("add").onclick=()=>{S.items.push({n:"Novo item",r:"",m:5});save();renderOrd()};
+$("reset").onclick=()=>{S.items=MODEL.map(x=>({...x}));S.cur=-1;S.spent=[];save();renderOrd();tick()};
+$("ord").addEventListener("click",e=>{
+  const b=e.target.closest("[data-a]");
+  if(b){const i=+b.dataset.i,a=b.dataset.a,L=S.items;if(a==="del")L.splice(i,1);if(a==="up"&&i>0)[L[i-1],L[i]]=[L[i],L[i-1]];if(a==="down"&&i<L.length-1)[L[i+1],L[i]]=[L[i],L[i+1]];save();renderOrd();return}
+  const li=e.target.closest("[data-go]");if(li&&!editing)go(+li.dataset.go);
+});
+$("ord").addEventListener("input",e=>{const t=e.target,i=+t.dataset.i,k=t.dataset.k;if(!k)return;S.items[i][k]=k==="m"?Math.max(0,+t.value||0):t.value;save()});
+$("ord").addEventListener("change",()=>renderOrd());
+$("title").oninput=e=>{S.title=e.target.value||"Culto";save();renderOrd()};
+$("startAt").onchange=e=>{S.startAt=e.target.value||"19:00";save();renderOrd();tick()};
+
+/* PGM */
+const ytId=u=>{const m=u.match(/(?:v=|youtu\.be\/|\/live\/|\/embed\/|\/shorts\/)([\w-]{11})/);return m?m[1]:""};
+const canEmbed=!/claude/.test(location.hostname);
+function showPgm(){
+  const id=ytId(S.url),f=$("pgmFrame");
+  if(id&&canEmbed){const src="https://www.youtube-nocookie.com/embed/"+id+"?autoplay=1&mute=1&playsinline=1";if(f.src!==src)f.src=src;f.hidden=false}
+  else{f.hidden=true;f.removeAttribute("src")}
+  $("pgmMsg").textContent=id&&!canEmbed?"O vídeo aparece aqui na versão da Vercel":(!id?"Cole o link da live do YouTube abaixo para ver o PGM":"");
+}
+$("pgmUrl").oninput=e=>{S.url=e.target.value.trim();save();showPgm()};
+$("pgmOpen").onclick=()=>{if(!/^https?:\/\//.test(S.url)){$("pgmMsg").textContent="Cole um link que comece com https://";return}const a=document.createElement("a");a.href=S.url;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove()};
+
+const h=window.claude?.hot;
+h?.snapshot?.(()=>S);
+const start=d=>{load(d);$("title").value=S.title;$("startAt").value=S.startAt;$("pgmUrl").value=S.url;
+  renderOrd();renderMarks();renderRep();renderChat();showPgm();demoTick();meters();tick();
+  setInterval(tick,250);setInterval(demoTick,2500);setInterval(meters,140)};
+h?.ready?h.ready(start):start(h?.data??null);
+}
+</script>
+</body>
+</html>
