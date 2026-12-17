@@ -319,7 +319,10 @@ const nf=n=>Math.round(n).toLocaleString("pt-BR");
 const now=()=>Date.now();
 const startDate=()=>{const [h,m]=S.startAt.split(":").map(Number),d=new Date();d.setHours(h||0,m||0,0,0);return d};
 const spentOf=i=>i===S.cur?(now()-S.curAt)/1000:(S.spent[i]||0);
-const t0=()=>S.live&&S.liveAt?new Date(S.liveAt):startDate();
+const t0=()=>{
+  const it=S.items[S.cur];
+  if(typeof RT!=="undefined"&&RT&&it){let before=0;for(let i=0;i<S.cur;i++)before+=S.items[i].m*60;return new Date(now()-(before+it.m*60-Math.max(0,remOf(it)))*1000)}
+  return S.live&&S.liveAt?new Date(S.liveAt):startDate()};
 
 /* ordem do culto */
 function renderOrd(){
@@ -357,11 +360,12 @@ window.__onairRT={
     if(!d||typeof d!=="object")return;
     RT={idx:+d.idx||0,running:!!d.running,endsAt:+d.endsAt||0,remMs:+d.remMs||0};
     document.body.classList.add("rtsync");
-    if(RT.idx!==S.cur&&RT.idx<S.items.length)go(RT.idx);else tick();
+    if(!S.live&&S.spent.length)S.spent=[];
+    if(RT.idx!==S.cur&&RT.idx<S.items.length)go(RT.idx);else{renderOrd();tick()}
   }
 };
 function nextCult(){const [h,m]=S.startAt.split(":").map(Number),d=new Date();d.setHours(h||0,m||0,0,0);let add=(7-d.getDay())%7;if(add===0&&d<=new Date())add=7;d.setDate(d.getDate()+add);return d}
-function balance(){let b=0;for(let i=0;i<S.items.length;i++){if(i<S.cur){if(S.spent[i])b+=S.items[i].m*60-S.spent[i]}else if(i===S.cur)b+=Math.min(0,S.items[i].m*60-spentOf(i))}return b}
+function balance(){if(RT){const it=S.items[S.cur];if(!it)return 0;let b=Math.min(0,remOf(it));if(S.live)for(let i=0;i<S.cur;i++)if(S.spent[i])b+=S.items[i].m*60-S.spent[i];return b}let b=0;for(let i=0;i<S.items.length;i++){if(i<S.cur){if(S.spent[i])b+=S.items[i].m*60-S.spent[i]}else if(i===S.cur)b+=Math.min(0,S.items[i].m*60-spentOf(i))}return b}
 
 /* dados de exemplo (até ligar Ponte e APIs) */
 const PL=[["YouTube","#e53935",.79],["Instagram","#c2378f",.11],["Facebook","#4267d6",.06],["Site da igreja","#d4a843",.04]];
