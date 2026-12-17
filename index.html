@@ -220,6 +220,7 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
 .cfg{display:grid;grid-template-columns:minmax(0,1fr) 120px;gap:8px;margin-top:10px}
 .cfg label{font-size:12px;color:var(--mute);display:grid;gap:4px}
 .erow{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.rtonly{display:none}.rtsync .rtonly{display:block}.rtsync #ordNote,.rtsync #prev,.rtsync #next,.rtsync .erow{display:none}.rtsync .ctl{grid-template-columns:minmax(0,1fr)}
 .marks{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:6px}
 .marks li{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:center;font-size:14px}
 .marks .tc{color:var(--gold);font-weight:700;font-family:var(--mono)}
@@ -239,7 +240,8 @@ summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:
     <div class="cfg"><label>Nome do culto<input id="title"></label><label>Início<input type="time" id="startAt"></label></div>
     <ol class="ord" id="ord"></ol>
     <div class="erow"><button id="editBtn">Editar</button><button id="add" hidden>Adicionar item</button><button id="reset" hidden>Modelo padrão</button></div>
-    <p class="demo">Ordem de exemplo: edite para o culto de hoje.</p>
+    <p class="demo" id="ordNote">Ordem de exemplo: edite para o culto de hoje.</p>
+    <p class="demo rtonly">A ordem do culto vem do Runtime. Para mudar, edite no Runtime.</p>
   </details>
 </section>
 
@@ -342,6 +344,23 @@ function go(i){
   if(S.cur>=0&&S.cur<S.items.length)S.curAt=now()-(S.spent[S.cur]||0)*1000;
   save();renderOrd();tick();
 }
+/* Runtime: ordem do culto e cronômetro vindos do Supabase (programa/estado) */
+let RT=null;
+const remOf=it=>RT?(RT.running?(RT.endsAt-now())/1000:(RT.remMs||0)/1000):it.m*60-spentOf(S.cur);
+window.__onairRT={
+  program(itens){
+    if(!Array.isArray(itens))return;
+    S.items=itens.map(x=>({n:String(x.name||"").trim()||"Item",r:String(x.resp||"").trim(),m:+x.min||0,nota:String(x.nota||"").trim()}));
+    document.body.classList.add("rtsync");editing=false;save();renderOrd();tick();
+  },
+  state(d){
+    if(!d||typeof d!=="object")return;
+    RT={idx:+d.idx||0,running:!!d.running,endsAt:+d.endsAt||0,remMs:+d.remMs||0};
+    document.body.classList.add("rtsync");
+    if(RT.idx!==S.cur&&RT.idx<S.items.length)go(RT.idx);else tick();
+  }
+};
+function nextCult(){const [h,m]=S.startAt.split(":").map(Number),d=new Date();d.setHours(h||0,m||0,0,0);let add=(7-d.getDay())%7;if(add===0&&d<=new Date())add=7;d.setDate(d.getDate()+add);return d}
 function balance(){let b=0;for(let i=0;i<S.items.length;i++){if(i<S.cur){if(S.spent[i])b+=S.items[i].m*60-S.spent[i]}else if(i===S.cur)b+=Math.min(0,S.items[i].m*60-spentOf(i))}return b}
 
 /* dados de exemplo (até ligar Ponte e APIs) */
@@ -480,7 +499,7 @@ function demoTick(){
 /* alertas */
 function renderAlerts(){
   const A=[];const it=S.items[S.cur];
-  if(it){const r=it.m*60-spentOf(S.cur);if(r<0)A.push(["r",it.n+" passou do tempo em "+ms(-r)]);else if(r<120)A.push(["y",it.n+": faltam "+ms(r)])}
+  if(it){const r=remOf(it);if(r<0)A.push(["r",it.n+" passou do tempo em "+ms(-r)]);else if(r<120)A.push(["y",it.n+": faltam "+ms(r)])}
   const b=balance();if(S.cur>=0&&b<-180)A.push(["r","Culto atrasado "+ms(b)]);
   if(S.live&&now()-clipAt<2500)A.unshift(["r","Áudio da live estourando (acima de −1 dBFS)"]);
   if(S.live){A.push(["g","Upload estável · 0 quedas"]);A.push(["y","Chat: "+(YT.on?YT.msgs:CHAT.map(c=>({pr:c[3]}))).filter(c=>c.pr).length+" pedidos de oração"]);A.push(["g","Gravação local ativa (vMix)"])}
@@ -496,12 +515,14 @@ function tick(){
   $("rec").classList.toggle("on",S.live);
   document.body.classList.toggle("onair",S.live);
   if(S.live)$("liveTime").textContent=hms((now()-S.liveAt)/1000);
-  else{const df=(startDate()-d)/1000;$("liveTime").textContent=(df>0?"Início em ":"Atrasado ")+hms(Math.abs(df))}
+  else{const df=(startDate()-d)/1000;
+    if(df>0||df>-3600)$("liveTime").textContent=(df>0?"Início em ":"Atrasado ")+hms(Math.abs(df));
+    else{const n=nextCult(),x=(n-d)/1000;$("liveTime").textContent="Próximo culto em "+(x>=86400?Math.floor(x/86400)+"d ":"")+p2(Math.floor(x/3600)%24)+"h"+p2(Math.floor(x/60)%60)}}
   const it=S.items[S.cur],nx=S.items[S.cur+1],bar=$("rtBar");
   if(it){
-    const sp=spentOf(S.cur),pl=it.m*60,r=pl-sp;
+    const pl=it.m*60,r=remOf(it),sp=pl-r;
     $("rtName").textContent=it.n;$("ltName").textContent=it.r||it.n;$("ltSub").textContent=it.n+" · "+S.title;
-    $("rtSub").textContent=(it.r?it.r+" · ":"")+"termina "+hm(new Date(now()+Math.max(0,r)*1000));
+    $("rtSub").textContent=(it.r?it.r+" · ":"")+(RT&&!RT.running?"pausado":"termina "+hm(new Date(now()+Math.max(0,r)*1000)))+(it.nota?" · "+it.nota:"");
     $("rtCd").textContent=(r<0?"+":"")+ms(r);$("rtCd").classList.toggle("over",r<0);
     bar.firstElementChild.style.width=Math.min(100,pl?sp/pl*100:100)+"%";bar.classList.toggle("over",r<0);
   }else{
@@ -513,7 +534,7 @@ function tick(){
   }
   const b=balance();
   $("rtNext").innerHTML=(nx?"A seguir: "+esc(nx.n):"Último item")+" · "+(S.cur<0?"—":b===0?"✓ No horário":b<0?'<span class="late">atrasado '+ms(b)+"</span>":'<span class="ok">adiantado '+ms(b)+"</span>");
-  $("rtSync").textContent=S.live?"sincronizado":"ordem do culto";
+  $("rtSync").textContent=RT?"sincronizado com o Runtime":"ordem do culto";
   renderAlerts();
 }
 
@@ -572,6 +593,7 @@ $("liveBtn").onclick=()=>{
     clearTimeout(confirmEnd);confirmEnd=0;finish();save();renderOrd();renderRep();tick();$("rep").scrollIntoView({behavior:"smooth"});return;
   }
   S.live=true;S.liveAt=now();S.marks=[];S.rep=-1;renderMarks();renderRep();
+  if(RT){S.spent=[];S.curAt=now();save();renderOrd();tick();return}
   if(S.cur<0||S.cur>=S.items.length){S.spent=[];S.cur=-1;go(0);return}
   save();renderOrd();tick();
 };
@@ -647,6 +669,23 @@ async function enter(user){
   $("who").textContent=nome+" · "+(NIV[nivel]||nivel);
   $("liveBtn").disabled=nivel==="visualizador";
   document.body.classList.remove("locked");$("lErr").textContent="";$("lPass").value="";
+  startRT();
+}
+let rtOn=false;
+async function pullRT(){
+  try{
+    const [p,e]=await Promise.all([sb.from("programa").select("itens").eq("id",1).maybeSingle(),sb.from("estado").select("dados").eq("id",1).maybeSingle()]);
+    if(p.data&&window.__onairRT)window.__onairRT.program(p.data.itens);
+    if(e.data&&window.__onairRT)window.__onairRT.state(e.data.dados);
+  }catch(x){}
+}
+function startRT(){
+  if(rtOn||!sb)return;rtOn=true;pullRT();
+  try{sb.channel("onair-runtime")
+    .on("postgres_changes",{event:"*",schema:"public",table:"estado"},pl=>{if(pl.new&&pl.new.dados)window.__onairRT.state(pl.new.dados)})
+    .on("postgres_changes",{event:"*",schema:"public",table:"programa"},pl=>{if(pl.new&&pl.new.itens)window.__onairRT.program(pl.new.itens)})
+    .subscribe()}catch(x){}
+  setInterval(pullRT,5000);
 }
 $("lForm").addEventListener("submit",async e=>{
   e.preventDefault();
